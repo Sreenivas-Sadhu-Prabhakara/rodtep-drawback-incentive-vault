@@ -1,0 +1,75 @@
+/* RoDTEP & Drawback Incentive Vault — the few components the shared kit does
+   not carry, built from the kit's tokens so light and dark both work. */
+
+.tabs { margin: 18px 0; }
+.panel { margin-bottom: 22px; }
+.panel h3.sub { margin: 26px 0 8px; font-size: .98rem; }
+.panel h3.sub .hint, .hint { font-weight: 400; color: var(--ink-3); font-size: .78rem; }
+
+input[type=date] { width: 100%; font: inherit; font-size: .95rem; padding: 10px 12px; border-radius: 9px;
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); }
+input:disabled { opacity: .5; }
+
+.flash { font-size: .88rem; border-radius: 8px; padding: 10px 14px; margin: 0 0 16px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); }
+.flash[data-level="bad"] { border-left: 3px solid var(--bad); color: var(--bad); }
+.flash[data-level="ok"] { border-left: 3px solid var(--ok); color: var(--ok); }
+.empty { font-size: .9rem; color: var(--ink-3); }
+
+.asofline { display: grid; grid-template-columns: 220px; margin: 22px 0 0; }
+.asofline .field { margin: 0; }
+.datafile { max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.row5 { display: grid; grid-template-columns: repeat(5, 1fr) auto; gap: 10px; align-items: end; margin-top: 12px; }
+.row5 .btnrow { margin: 0 0 14px; }
+
+.tablewrap { overflow-x: auto; }
+.breakdown td .btn, .breakdown td button { font-size: .78rem; padding: 4px 9px; margin: 2px; }
+.breakdown tr.picked td { background: color-mix(in srgb, var(--tool) 8%, var(--surface)); }
+.lines input { min-width: 70px; padding: 7px 8px; font-size: .85rem; }
+.lines td:nth-child(2) input { min-width: 140px; }
+.lines td { vertical-align: middle; }
+.small { font-size: .75rem; color: var(--ink-3); display: block; }
+
+/* totals strip */
+.counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.counts .c { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); padding: 10px 12px; }
+.counts .c .n { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.counts .c .l { font-size: .72rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+.counts .c.red { border-left: 3px solid var(--bad); }
+.counts .c.red .n { color: var(--bad); }
+.counts .c.amber { border-left: 3px solid var(--warn); }
+.counts .c.amber .n { color: var(--warn); }
+.counts .c.green { border-left: 3px solid var(--ok); }
+.counts .c.green .n { color: var(--ok); }
+
+/* status chip */
+.chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono);
+  font-size: .72rem; padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+  border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink-2); }
+.chip::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--ink-3); }
+.chip.red { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.chip.red::before { background: var(--bad); }
+.chip.amber { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.chip.amber::before { background: var(--warn); }
+.chip.green { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.chip.green::before { background: var(--ok); }
+
+/* alerts */
+.alerts { list-style: none; padding: 0; margin: 0; }
+.alerts li { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 8px;
+  padding: 10px 12px; margin: 0 0 8px; font-size: .9rem; color: var(--ink-2); background: var(--surface); }
+.alerts li.red { border-left-color: var(--bad); }
+.alerts li .amt { font-family: var(--mono); font-weight: 700; color: var(--ink); float: right; margin-left: 12px; }
+
+@media (max-width: 720px) {
+  .row3, .row4, .row5, .row2 { grid-template-columns: 1fr; }
+  .asofline { grid-template-columns: 1fr; }
+  .datafile { display: none; }
+}
+@media print { .tabs, .asofline, form { display: none; } .panel[hidden] { display: block; } }
+.datafile { font-family: var(--mono); font-size: .72rem; color: var(--ink-3); }
+.topbar a.home, .breakdown td { white-space: nowrap; }
+.alerts li, .breakdown td .small { white-space: normal; }

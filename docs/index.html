@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'">
+<title>RoDTEP &amp; Drawback Incentive Vault · Open MSME</title>
+<meta name="description" content="A free, single-binary tool for Indian exporters: estimates RoDTEP and duty drawback per shipping bill, tracks the RoDTEP claim window from the LEO date, and keeps a ledger of ICEGATE e-scrips with reminders before any balance expires.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> RoDTEP &amp; Drawback Vault <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Exporters · India</p>
+    <h1>RoDTEP &amp; Drawback Incentive Vault</h1>
+    <p class="lede">RoDTEP scrips and duty drawback are real money, and small exporters lose it in three quiet ways: they never claim it, they claim it and the scrip sits unused, or the scrip expires before anyone sells it. This keeps every shipping bill and every scrip in one place and tells you, with the rupee figure, what to do before each deadline.</p>
+    <div class="who">
+      <span class="pill">Merchant and manufacturer exporters on ICEGATE</span>
+      <span class="pill reg">RoDTEP · Customs Act 1962 s. 75 · Drawback Rules 2017</span>
+      <span class="pill">One binary, runs on your own machine</span>
+    </div>
+  </section>
+
+  <div class="prose">
+
+    <h2>What it does</h2>
+    <div class="featgrid">
+      <div class="feat"><h3>Estimates per shipping bill</h3><p>For each line, RoDTEP and All Industry Rate drawback as the smaller of rate × FOB and cap × quantity, using the rates you look up for your tariff item. Totals per shipment, in paise, never floating point.</p></div>
+      <div class="feat"><h3>Watches the claim window</h3><p>Counts from the let export order (LEO) date to the end of the RoDTEP claim window, with 60/30/7-day reminders, and flags any shipping bill whose window closed unclaimed.</p></div>
+      <div class="feat"><h3>Keeps a scrip ledger</h3><p>Each e-scrip from your ICEGATE electronic duty credit ledger, every utilisation against a bill of entry and every transfer, the balance left and the date it expires.</p></div>
+      <div class="feat"><h3>Shows the money at risk</h3><p>Unclaimed RoDTEP, drawback still not credited or short-paid, scrip balance expiring inside your reminder tiers, balance already lost, and the discount you gave away selling scrips.</p></div>
+    </div>
+
+    <h2>Who it's for</h2>
+    <p>Small merchant and manufacturer exporters who file shipping bills on ICEGATE and do not have a team watching incentives: garment and textile units, engineering goods, handicrafts, spices, leather, chemicals. The person who signs the shipping bill is usually also the person who should be selling the scrip.</p>
+
+    <h2>A worked example</h2>
+    <p>One shipping bill, two lines. <strong>The rates below are illustrative, not taken from Appendix 4R or the drawback schedule</strong> — look up the rates for your own tariff item and LEO date.</p>
+<pre><code>Shipping bill INNSA1/1234567   SB date 2026-03-10   LEO 2026-03-12
+
+line 1  62034200  cotton trousers  1,200 PCS  FOB ₹8,40,000.00
+        RoDTEP 4.3% = ₹36,120.00, cap ₹30/PCS = ₹36,000.00   → ₹36,000.00 (capped)
+        drawback 1.5%, no cap                                 → ₹12,600.00
+line 2  62052000  cotton shirts      400 PCS  FOB ₹1,60,000.00
+        RoDTEP 0.9%                                           → ₹1,440.00
+        drawback 0.15%                                        → ₹240.00
+
+FOB ₹10,00,000.00   RoDTEP ₹37,440.00   drawback ₹12,840.00 (above the 1% minimum)
+estimated incentive ₹50,280.00
+RoDTEP claim window closes 2027-03-12 (LEO + 365 days, a setting)</code></pre>
+    <p>The RoDTEP is credited as e-scrip 2026RD0001 for ₹37,440. You sell ₹20,000 of it to an importer for ₹19,300 (96.5% realised), leaving ₹17,440. Thirty-three days before the scrip's expiry the dashboard puts that ₹17,440 at the top of the list in amber, and in red inside the last seven days, with the date and what to do: use it against import duty or transfer it.</p>
+
+    <h2>The rules it implements</h2>
+    <table class="breakdown">
+      <thead><tr><th>Rule</th><th>Where it comes from</th><th>In the tool</th></tr></thead>
+      <tbody>
+        <tr><td>RoDTEP: remission as a percentage of FOB value, with a value cap per unit for some tariff lines, issued as a transferable e-scrip</td><td>Remission of Duties and Taxes on Exported Products scheme under the Foreign Trade Policy; rates in Appendix 4R</td><td>Rate and cap typed per line; benefit = min(rate × FOB, cap × qty)</td></tr>
+        <tr><td>E-scrips held in the electronic duty credit ledger on ICEGATE, usable to pay basic customs duty and transferable to another importer</td><td>Customs (Electronic Duty Credit Ledger) Regulations, 2021</td><td>Scrip ledger: utilised and transferred debits, balance, expiry</td></tr>
+        <tr><td>Duty drawback at All Industry Rates on exported goods</td><td>Customs Act, 1962, s. 75; Customs and Central Excise Duties Drawback Rules, 2017</td><td>Rate and cap typed per line; same min() arithmetic</td></tr>
+        <tr><td>Minimum drawback: none below a percentage of FOB unless the shipment's drawback exceeds a rupee amount</td><td>Drawback Rules, 2017</td><td>Defaults 1% and ₹500, editable — check current rules</td></tr>
+        <tr><td>RoDTEP claim must be filed within a period after LEO</td><td>Foreign Trade Policy Handbook of Procedures / DGFT notifications</td><td>Default 365 days, editable — check current rules</td></tr>
+        <tr><td>E-scrip validity from generation</td><td>CBIC / DGFT</td><td>Default 12 months, editable; the expiry ICEGATE shows overrides it</td></tr>
+      </tbody>
+    </table>
+
+    <h2>How to run it</h2>
+    <ol class="steps">
+      <li>Install Go 1.25 or later. The tool uses only the standard library.</li>
+      <li>Clone and build: <code>git clone https://github.com/Sreenivas-Sadhu-Prabhakara/rodtep-drawback-incentive-vault</code>, then <code>go build -o vault .</code></li>
+      <li>Run <code>./vault</code> and open <code>http://127.0.0.1:8080/</code>. Choose another port or data file with <code>-addr 127.0.0.1:8137 -data ~/incentives.json</code>.</li>
+      <li>Add your shipping bills, then each scrip as it appears on ICEGATE. Back up by copying the one JSON data file.</li>
+    </ol>
+
+    <h2>Where your data lives</h2>
+    <p>In one JSON file on your machine, written atomically and readable only by you. The tool binds to the loopback address and makes no outbound network call: no account, no telemetry, no connection to ICEGATE or DGFT.</p>
+
+    <h2>Scope and accuracy</h2>
+    <div class="note">
+      <p><strong>No rate table ships with this tool.</strong> RoDTEP rates (Appendix 4R) and drawback rates are revised by notification and depend on the tariff item and the LEO date. You type the rates that apply to your shipment; the arithmetic is exact, the inputs are yours.</p>
+      <p><strong>The claim window, scrip validity and minimum-drawback threshold are editable settings, labelled "check current rules".</strong> Eligibility also changes: some export routes (for example under advance authorisation, from EOUs or SEZs) have been excluded from RoDTEP at various times. The tool does not decide eligibility; set the RoDTEP rate to zero on a line that does not qualify.</p>
+      <p>It does not file claims, does not read ICEGATE, does not handle brand-rate drawback, section 74 re-export drawback, RoSCTL, or GST refunds. It is a planning aid, not legal or customs advice. Confirm every figure with ICEGATE, your customs broker or DGFT before you act on it.</p>
+    </div>
+
+  </div>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Open MSME · free tools for small businesses · MIT licensed</span>
+    <span><a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+</body>
+</html>

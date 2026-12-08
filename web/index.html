@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'; connect-src 'self'">
+<meta name="robots" content="noindex, nofollow">
+<title>RoDTEP &amp; Drawback Incentive Vault · Open MSME</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> RoDTEP &amp; Drawback Vault <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <span class="tag datafile" id="data-file" title="Where your vault is stored"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Exporters · India</p>
+    <h1>Every rupee of RoDTEP and drawback, claimed and used in time</h1>
+    <p class="lede">Estimate RoDTEP and duty drawback on each shipping bill, watch the RoDTEP claim window from the LEO date, and keep a ledger of your ICEGATE e-scrips so that no balance expires unused.</p>
+    <div class="who">
+      <span class="pill">Merchant and manufacturer exporters on ICEGATE</span>
+      <span class="pill reg">RoDTEP · Customs Act 1962 s. 75 · Drawback Rules 2017</span>
+      <span class="pill">Runs on your machine</span>
+    </div>
+  </section>
+
+  <div class="asofline">
+    <div class="field">
+      <label for="asof">As of <span class="hint">leave at today, or look ahead</span></label>
+      <div class="inp"><input type="date" id="asof"></div>
+    </div>
+  </div>
+
+  <nav class="tabs seg" aria-label="Sections">
+    <button type="button" data-tab="dash" aria-pressed="true">Dashboard</button>
+    <button type="button" data-tab="bills" aria-pressed="false">Shipping bills</button>
+    <button type="button" data-tab="bill" aria-pressed="false">Add or edit a shipping bill</button>
+    <button type="button" data-tab="scrips" aria-pressed="false">Scrip ledger</button>
+    <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
+  </nav>
+
+  <p class="flash" id="flash" role="status" aria-live="polite" hidden></p>
+
+  <section class="card panel" id="panel-dash">
+    <h2>Where your export incentives stand</h2>
+    <div class="counts" id="totals"></div>
+    <h3 class="sub">Act on these</h3>
+    <ul class="alerts" id="alerts"></ul>
+    <p class="empty" id="alerts-empty" hidden>Nothing needs action on this date.</p>
+    <div class="btnrow">
+      <a class="btn ghost" id="csv-bills" href="api/shipping-bills.csv" download>Shipping bills CSV</a>
+      <a class="btn ghost" id="csv-scrips" href="api/scrips.csv" download>Scrips CSV</a>
+    </div>
+    <p class="note">Every figure is an estimate from the rates you typed. The tool is not connected to ICEGATE or DGFT; confirm rates against Appendix 4R and the drawback schedule in force on your LEO date, and the scrip balance and expiry against your ICEGATE electronic duty credit ledger.</p>
+  </section>
+
+  <section class="card panel" id="panel-bills" hidden>
+    <h2>Shipping bills</h2>
+    <div class="tablewrap">
+      <table class="breakdown" id="bills-table">
+        <thead><tr>
+          <th>Shipping bill</th><th>LEO</th><th class="num">FOB</th><th class="num">RoDTEP</th><th>Claim</th>
+          <th class="num">Drawback</th><th>Drawback status</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="bills-empty" hidden>No shipping bills yet. Add one from the next tab.</p>
+  </section>
+
+  <section class="card panel" id="panel-bill" hidden>
+    <h2 id="bill-title">Add a shipping bill</h2>
+    <form id="bill-form" novalidate>
+      <div class="row4">
+        <div class="field"><label for="b-number">Shipping bill no.</label><input type="text" id="b-number" required></div>
+        <div class="field"><label for="b-port">Port code</label><input type="text" id="b-port" placeholder="INNSA1" required></div>
+        <div class="field"><label for="b-date">SB date</label><div class="inp"><input type="date" id="b-date" required></div></div>
+        <div class="field"><label for="b-leo">LEO date <span class="hint">starts the claim clock</span></label><div class="inp"><input type="date" id="b-leo"></div></div>
+      </div>
+      <div class="field"><label for="b-buyer">Buyer <span class="hint">optional</span></label><input type="text" id="b-buyer"></div>
+
+      <h3 class="sub">Lines <span class="hint">rates from Appendix 4R (RoDTEP) and the All Industry Rates schedule (drawback) for your tariff item; a cap is rupees per unit, blank for none</span></h3>
+      <div class="tablewrap">
+        <table class="breakdown lines" id="lines-table">
+          <thead><tr>
+            <th>Tariff item</th><th>Description</th><th>Qty</th><th>Unit</th><th>FOB ₹</th>
+            <th>RoDTEP %</th><th>Cap ₹/unit</th><th>Drawback %</th><th>Cap ₹/unit</th>
+            <th class="num">RoDTEP ₹</th><th class="num">Drawback ₹</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="btnrow"><button type="button" class="btn ghost" id="add-line">Add a line</button></div>
+      <div class="result-primary" id="estimate"></div>
+
+      <h3 class="sub">What has happened since</h3>
+      <div class="row3">
+        <div class="field"><label for="b-claimed">RoDTEP claimed on</label><div class="inp"><input type="date" id="b-claimed"></div></div>
+        <div class="field"><label for="b-scrip">Scrip no. <span class="hint">once generated</span></label><input type="text" id="b-scrip"></div>
+        <div class="field"><label for="b-credited">Credited ₹</label><input type="text" id="b-credited" inputmode="decimal"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label for="b-dbk-on">Drawback received on</label><div class="inp"><input type="date" id="b-dbk-on"></div></div>
+        <div class="field"><label for="b-dbk-amt">Drawback received ₹</label><input type="text" id="b-dbk-amt" inputmode="decimal"></div>
+        <div class="field"></div>
+      </div>
+      <div class="field"><label for="b-notes">Notes</label><input type="text" id="b-notes"></div>
+      <div class="btnrow">
+        <button type="submit" class="btn primary">Save shipping bill</button>
+        <button type="button" class="btn ghost" id="bill-new">Clear form</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card panel" id="panel-scrips" hidden>
+    <h2>RoDTEP e-scrip ledger</h2>
+    <div class="tablewrap">
+      <table class="breakdown" id="scrips-table">
+        <thead><tr>
+          <th>Scrip</th><th>Generated</th><th>Expires</th><th class="num">Amount</th><th class="num">Used</th>
+          <th class="num">Transferred</th><th class="num">Balance</th><th>Status</th><th></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="scrips-empty" hidden>No scrips yet. Add each scrip as it appears in your ICEGATE electronic duty credit ledger.</p>
+
+    <div id="moves" hidden>
+      <h3 class="sub" id="moves-title"></h3>
+      <table class="breakdown" id="moves-table">
+        <thead><tr><th>Date</th><th>Kind</th><th>Reference</th><th class="num">Face value</th><th class="num">Proceeds</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <form id="move-form" class="row5" novalidate>
+        <div class="field"><label for="m-date">Date</label><div class="inp"><input type="date" id="m-date"></div></div>
+        <div class="field"><label for="m-kind">Kind</label>
+          <select id="m-kind"><option value="utilised">Utilised against import duty</option><option value="transferred">Transferred (sold)</option></select></div>
+        <div class="field"><label for="m-amount">Face value ₹</label><input type="text" id="m-amount" inputmode="decimal"></div>
+        <div class="field"><label for="m-proceeds">Sale proceeds ₹</label><input type="text" id="m-proceeds" inputmode="decimal" disabled></div>
+        <div class="field"><label for="m-ref">BE no. or buyer IEC</label><input type="text" id="m-ref"></div>
+        <div class="btnrow"><button type="submit" class="btn primary">Record movement</button></div>
+      </form>
+    </div>
+
+    <h3 class="sub" id="scrip-title">Add a scrip</h3>
+    <form id="scrip-form" novalidate>
+      <div class="row4">
+        <div class="field"><label for="s-number">Scrip no.</label><input type="text" id="s-number"></div>
+        <div class="field"><label for="s-gen">Generated on</label><div class="inp"><input type="date" id="s-gen"></div></div>
+        <div class="field"><label for="s-exp">Expires on <span class="hint">as ICEGATE shows; blank to compute</span></label><div class="inp"><input type="date" id="s-exp"></div></div>
+        <div class="field"><label for="s-amount">Amount ₹</label><input type="text" id="s-amount" inputmode="decimal"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="s-bills">Shipping bills <span class="hint">PORT/NUMBER, separated by spaces</span></label><input type="text" id="s-bills"></div>
+        <div class="field"><label for="s-notes">Notes</label><input type="text" id="s-notes"></div>
+      </div>
+      <div class="btnrow">
+        <button type="submit" class="btn primary">Save scrip</button>
+        <button type="button" class="btn ghost" id="scrip-new">Clear form</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card panel" id="panel-settings" hidden>
+    <h2>Settings</h2>
+    <form id="settings-form" novalidate>
+      <div class="field"><label for="st-business">Business name <span class="hint">optional</span></label><input type="text" id="st-business"></div>
+      <div class="row3">
+        <div class="field"><label for="st-window">RoDTEP claim window, days after LEO <span class="hint">check current rules</span></label><input type="number" id="st-window" min="1" max="3660"></div>
+        <div class="field"><label for="st-validity">Scrip validity, months after generation <span class="hint">check current rules</span></label><input type="number" id="st-validity" min="1" max="120"></div>
+        <div class="field"><label for="st-tiers">Reminder tiers, days before <span class="hint">comma separated</span></label><input type="text" id="st-tiers"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label for="st-minrate">Minimum drawback, % of FOB <span class="hint">check current rules</span></label><input type="text" id="st-minrate" inputmode="decimal"></div>
+        <div class="field"><label for="st-minamt">…unless the shipment's drawback exceeds ₹ <span class="hint">check current rules</span></label><input type="text" id="st-minamt" inputmode="decimal"></div>
+        <div class="field"><label for="st-follow">Chase drawback not credited after, days <span class="hint">a convention</span></label><input type="number" id="st-follow" min="0" max="3660"></div>
+      </div>
+      <div class="btnrow">
+        <button type="submit" class="btn primary">Save settings</button>
+        <button type="button" class="btn ghost" id="settings-defaults">Restore defaults</button>
+      </div>
+    </form>
+    <p class="note">The defaults are starting points, not law. The claim window, the scrip's validity and the minimum-drawback threshold are set by the Foreign Trade Policy, its Handbook of Procedures, CBIC notifications and the Drawback Rules, and they change. Where ICEGATE shows a scrip's expiry date, type that date on the scrip; it then wins over the computed one.</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Open MSME · free tools for small businesses · MIT licensed · nothing leaves this machine</span>
+    <span><a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
