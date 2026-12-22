@@ -69,7 +69,7 @@
 
   <section class="card panel" id="panel-bills" hidden>
     <h2>Shipping bills</h2>
-    <div class="tablewrap">
+    <div tabindex="0" class="tablewrap">
       <table class="breakdown" id="bills-table">
         <thead><tr>
           <th>Shipping bill</th><th>LEO</th><th class="num">FOB</th><th class="num">RoDTEP</th><th>Claim</th>
@@ -93,7 +93,7 @@
       <div class="field"><label for="b-buyer">Buyer <span class="hint">optional</span></label><input type="text" id="b-buyer"></div>
 
       <h3 class="sub">Lines <span class="hint">rates from Appendix 4R (RoDTEP) and the All Industry Rates schedule (drawback) for your tariff item; a cap is rupees per unit, blank for none</span></h3>
-      <div class="tablewrap">
+      <div tabindex="0" class="tablewrap">
         <table class="breakdown lines" id="lines-table">
           <thead><tr>
             <th>Tariff item</th><th>Description</th><th>Qty</th><th>Unit</th><th>FOB ₹</th>
@@ -127,7 +127,7 @@
 
   <section class="card panel" id="panel-scrips" hidden>
     <h2>RoDTEP e-scrip ledger</h2>
-    <div class="tablewrap">
+    <div tabindex="0" class="tablewrap">
       <table class="breakdown" id="scrips-table">
         <thead><tr>
           <th>Scrip</th><th>Generated</th><th>Expires</th><th class="num">Amount</th><th class="num">Used</th>
