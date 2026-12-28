@@ -233,13 +233,16 @@ func TestOpenStoreRejectsCorruptFile(t *testing.T) {
 
 func TestADataFileFromAnEarlierVersionOpensUnchanged(t *testing.T) {
 	// Saved before 29 December 2026: a claim window setting, the old 12-month
-	// scrip default, and a bill with only "claimedOn". It must open, keep
-	// every value, and say which saved figure is out of date.
+	// scrip default, and a bill with only "claimedOn". It must open and keep
+	// every record; the old default 12 is read as the two years in force, so
+	// a scrip created on 10 February 2025 is usable to 10 February 2027 and
+	// not shown as lost (review, 29 December 2026).
 	path := filepath.Join(t.TempDir(), "old.json")
 	old := `{"business":"","settings":{"claimWindowDays":365,"scripValidityMonths":12,"tiers":[60,30,7],"drawbackMinRate":"1","drawbackMinAmount":"500","drawbackFollowUpDays":30},
 	"shippingBills":[{"number":"1234567","port":"INNSA1","date":"2026-03-10","leoDate":"2026-03-12","buyer":"","notes":"",
 	"lines":[{"tariff":"62034200","description":"x","qty":"1200","unit":"PCS","fob":"840000","rodtepRate":"4.3","rodtepCapPerUnit":"30","drawbackRate":"1.5","drawbackCapPerUnit":"0"}],
-	"rodtep":{"claimedOn":"2026-04-01","scripNo":"","credited":"0"},"drawback":{"receivedOn":"","amount":"0"}}],"scrips":[]}`
+	"rodtep":{"claimedOn":"2026-04-01","scripNo":"","credited":"0"},"drawback":{"receivedOn":"","amount":"0"}}],
+	"scrips":[{"number":"SCR1","generatedOn":"2025-02-10","expiresOn":"","amount":"50000","shippingBills":[],"movements":[{"date":"2026-01-10","kind":"utilised","amount":"10000","ref":"BE 1","proceeds":"0"}],"notes":""}]}`
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -248,11 +251,15 @@ func TestADataFileFromAnEarlierVersionOpensUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Read(func(v *incentive.Register) {
-		if v.Settings.ScripValidityMonths != 12 || v.Bills[0].RoDTEP.ClaimedOn != "2026-04-01" {
+		if v.Bills[0].RoDTEP.ClaimedOn != "2026-04-01" || len(v.Scrips) != 1 || len(v.Scrips[0].Movements) != 1 {
 			t.Errorf("saved values changed: %+v", v)
 		}
-		if len(v.Settings.Stale()) != 1 {
-			t.Error("the out-of-date scrip validity is not reported")
+		if v.Settings.ScripValidityMonths != 24 || len(v.Settings.Stale()) != 0 {
+			t.Errorf("the old default 12 should be read as 24 months: %+v", v.Settings)
+		}
+		ss := v.ScripStatusAt(v.Scrips[0], "2026-12-29")
+		if ss.ExpiresOn != "2027-02-10" || ss.State == incentive.ScripExpired || ss.Balance.Decimal() != "40000.00" {
+			t.Errorf("a scrip created 10 February 2025 runs to 10 February 2027 with 40,000 left: %+v", ss)
 		}
 		bs := v.BillStatusAt(v.Bills[0], "2027-06-01")
 		if bs.ClaimState != incentive.ClaimUnrecorded || bs.Estimate.RoDTEP.Decimal() != "36000.00" {

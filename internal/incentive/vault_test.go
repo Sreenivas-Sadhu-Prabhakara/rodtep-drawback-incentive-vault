@@ -463,7 +463,7 @@ func TestScripValidityByCreationDate(t *testing.T) {
 
 func TestASavedOldDefaultIsReportedNotChanged(t *testing.T) {
 	r := New()
-	r.Settings.ScripValidityMonths = 12 // what an earlier version saved
+	r.Settings.ScripValidityMonths = 12 // typed in this version: kept, and flagged
 	r.Normalise()
 	if r.Settings.ScripValidityMonths != 12 {
 		t.Fatalf("the saved figure was changed silently to %d", r.Settings.ScripValidityMonths)

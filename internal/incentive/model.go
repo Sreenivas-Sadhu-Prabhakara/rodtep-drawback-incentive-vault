@@ -24,7 +24,8 @@ const (
 	ScripTwoYearsFrom         Date = "2022-09-15"
 	ScripValidityMonthsBefore      = 12
 	// OldDefaultScripValidityMonths is what this tool shipped until 29
-	// December 2026. A register that still holds it is told so (Stale).
+	// December 2026. A file saved then is read at 24 (Normalise); a 12 typed
+	// since is kept and flagged (Stale).
 	OldDefaultScripValidityMonths = 12
 
 	// DefaultScripCreateMonths: RoDTEP is claimed in the shipping bill itself
@@ -217,6 +218,13 @@ func New() *Register {
 func (r *Register) Normalise() {
 	d := DefaultSettings()
 	s := &r.Settings
+	// A register saved before 29 December 2026 has no scripCreateMonths, and
+	// its 12 is that version's default, not a choice: since 15 September 2022
+	// the rule is two years. Left at 12, scrips valid for another year showed
+	// as expired and "lost". A 12 saved by this version is kept and flagged.
+	if s.ScripCreateMonths == 0 && s.ScripValidityMonths == OldDefaultScripValidityMonths {
+		s.ScripValidityMonths = DefaultScripValidityMonths
+	}
 	if s.ScripCreateMonths == 0 {
 		s.ScripCreateMonths = d.ScripCreateMonths
 	}
@@ -388,7 +396,7 @@ func (s Settings) Stale() []StaleSetting {
 	if s.ScripValidityMonths == OldDefaultScripValidityMonths {
 		out = append(out, StaleSetting{
 			Field: "scripValidityMonths", Saved: s.ScripValidityMonths, Current: DefaultScripValidityMonths,
-			Message: "Your saved scrip validity is 12 months, the default of earlier versions of this tool. Since 15 September 2022 (Notification 79/2022-Customs (N.T.)) an e-scrip is valid for two years from the day it is created, so every scrip without a typed ICEGATE expiry is shown expiring a year early, and debits in its second year are refused.",
+			Message: "Your saved scrip validity is 12 months, the one year that applied before 15 September 2022. Since 15 September 2022 (Notification 79/2022-Customs (N.T.)) an e-scrip is valid for two years from the day it is created, so every scrip without a typed ICEGATE expiry is shown expiring a year early, and debits in its second year are refused.",
 		})
 	}
 	return out
