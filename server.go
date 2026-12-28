@@ -71,13 +71,16 @@ func (s *Server) routes() {
 // ---------- reads ----------
 
 type stateResponse struct {
-	Today    incentive.Date           `json:"today"`
-	DataFile string                   `json:"dataFile"`
-	Business string                   `json:"business"`
-	Settings incentive.Settings       `json:"settings"`
-	Defaults incentive.Settings       `json:"defaults"`
-	Bills    []incentive.ShippingBill `json:"shippingBills"`
-	Scrips   []incentive.Scrip        `json:"scrips"`
+	Today    incentive.Date     `json:"today"`
+	DataFile string             `json:"dataFile"`
+	Business string             `json:"business"`
+	Settings incentive.Settings `json:"settings"`
+	Defaults incentive.Settings `json:"defaults"`
+	// Stale names saved settings a later rule has overtaken, for the
+	// interface to offer the current figure in one action.
+	Stale  []incentive.StaleSetting `json:"stale"`
+	Bills  []incentive.ShippingBill `json:"shippingBills"`
+	Scrips []incentive.Scrip        `json:"scrips"`
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +88,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	s.store.Read(func(v *incentive.Register) {
 		out.Business = v.Business
 		out.Settings = v.Settings
+		out.Stale = v.Settings.Stale()
 		out.Bills = append([]incentive.ShippingBill{}, v.Bills...)
 		out.Scrips = append([]incentive.Scrip{}, v.Scrips...)
 	})
@@ -103,7 +107,17 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 type estimateRequest struct {
-	Lines []incentive.Line `json:"lines"`
+	Lines   []incentive.Line `json:"lines"`
+	Date    incentive.Date   `json:"date"`
+	LEODate incentive.Date   `json:"leoDate"`
+}
+
+type estimateResponse struct {
+	incentive.BillEstimate
+	// RoDTEPUnconfirmed is set when the LEO (or, without one, the bill date)
+	// is after the period RoDTEP is notified for.
+	RoDTEPUnconfirmed bool           `json:"rodtepUnconfirmed"`
+	RoDTEPNotifiedTo  incentive.Date `json:"rodtepNotifiedTo"`
 }
 
 // handleEstimate works out a shipping bill that has not been saved, so the
@@ -118,8 +132,12 @@ func (s *Server) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("a shipping bill can have at most 200 lines"))
 		return
 	}
-	var out incentive.BillEstimate
-	s.store.Read(func(v *incentive.Register) { out = incentive.EstimateBill(in.Lines, v.Settings) })
+	var out estimateResponse
+	s.store.Read(func(v *incentive.Register) {
+		out.BillEstimate = incentive.EstimateBill(in.Lines, v.Settings)
+		out.RoDTEPUnconfirmed = v.Settings.RoDTEPUnconfirmed(in.Date, in.LEODate)
+		out.RoDTEPNotifiedTo = v.Settings.RoDTEPNotifiedTo
+	})
 	writeJSON(w, http.StatusOK, out)
 }
 

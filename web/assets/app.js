@@ -79,6 +79,7 @@
     byId("data-file").textContent = s.dataFile;
     byId("data-file").title = "Your vault is stored in " + s.dataFile;
     fillSettings(s.business, s.settings);
+    drawStale();
     return refresh();
   }
   function load() { return api("GET", "api/state").then(setState); }
@@ -98,9 +99,10 @@
     var t = dash.totals, host = byId("totals");
     clear(host);
     [
-      ["RoDTEP not yet claimed", t.rodtepUnclaimed, "amber"],
-      ["RoDTEP claim window closed", t.rodtepLapsed, "red"],
-      ["RoDTEP claimed, awaiting scrip", t.rodtepAwaiting, ""],
+      ["RoDTEP: declaration not recorded", t.rodtepUnrecorded, "amber"],
+      ["RoDTEP not declared on the shipping bill", t.rodtepNotDeclared, "red"],
+      ["RoDTEP declared, scrip not yet in the ledger", t.rodtepAwaiting, ""],
+      ["RoDTEP with LEO after the notified period (validity not confirmed)", t.rodtepUnconfirmed, "amber"],
       ["Drawback awaiting credit", t.drawbackPending, "amber"],
       ["Drawback short-paid", t.drawbackShortfall, "red"],
       ["Scrip balance usable", t.scripBalance, "green"],
@@ -121,6 +123,7 @@
       var li = el("li", a.level);
       if (!isZero(a.amount)) li.appendChild(el("span", "amt", inr(a.amount)));
       li.appendChild(document.createTextNode(a.message));
+      if (a.kind === "stale-setting") li.appendChild(staleButton(a.ref));
       host.appendChild(li);
     });
     byId("alerts-empty").hidden = dash.alerts.length > 0;
@@ -128,8 +131,10 @@
 
   /* ---------- shipping bills ---------- */
   var claimChip = {
-    none: ["no RoDTEP", ""], "no-leo": ["no LEO date", "amber"], unclaimed: ["to claim", "green"],
-    lapsed: ["window closed", "red"], claimed: ["claimed", "green"], credited: ["scrip credited", "green"]
+    none: ["no RoDTEP", ""], unconfirmed: ["scheme validity not confirmed", "amber"],
+    unrecorded: ["declared? not recorded", "amber"], "not-declared": ["not declared", "red"],
+    awaiting: ["awaiting scroll", ""], "to-create": ["create scrip", "green"],
+    "auto-scrip": ["ICEGATE creates scrip", "amber"], credited: ["scrip credited", "green"]
   };
   var dbkChip = {
     none: ["no drawback", ""], "below-minimum": ["below minimum", ""], pending: ["awaiting credit", "amber"],
@@ -155,7 +160,8 @@
       tr.appendChild(td(inr(b.estimate.fob), "num"));
       tr.appendChild(td(inr(b.estimate.rodtep), "num"));
       var claimExtra = "";
-      if (b.claimState === "unclaimed" || b.claimState === "lapsed") claimExtra = "by " + b.claimDeadline + " (" + b.daysToDeadline + " d)";
+      if (b.claimState === "to-create") claimExtra = "by " + b.claimDeadline + " (" + b.daysToDeadline + " d)";
+      if (b.claimState === "auto-scrip") claimExtra = "since " + b.claimDeadline;
       if (b.claimState === "credited") claimExtra = b.scripNo + (isZero(b.creditVariance) ? "" : ", variance " + inr(b.creditVariance));
       var c = td(); c.appendChild(chip(claimChip, b.claimState, claimExtra)); tr.appendChild(c);
       tr.appendChild(td(inr(b.estimate.drawbackPayable), "num"));
@@ -211,7 +217,7 @@
   function estimateSoon() { clearTimeout(timer); timer = setTimeout(runEstimate, 250); }
   function runEstimate() {
     var box = byId("estimate");
-    api("POST", "api/estimate", { lines: readLines() }).then(function (e) {
+    api("POST", "api/estimate", { lines: readLines(), date: byId("b-date").value, leoDate: byId("b-leo").value }).then(function (e) {
       Array.prototype.forEach.call(linesBody.rows, function (tr, i) {
         var le = e.lines[i];
         tr.querySelector(".out-r").textContent = inr(le.rodtep) + (le.rodtepCapped ? " (cap)" : "");
@@ -219,8 +225,13 @@
       });
       clear(box);
       box.appendChild(el("div", "k", "Estimated incentive on this shipping bill"));
-      box.appendChild(el("div", "v", inr(e.total)));
-      box.appendChild(el("div", "sub", "RoDTEP " + inr(e.rodtep) + " + drawback " + inr(e.drawbackPayable) + " on FOB " + inr(e.fob)));
+      box.appendChild(el("div", "v", inr(e.rodtepUnconfirmed ? e.drawbackPayable : e.total)));
+      if (e.rodtepUnconfirmed) {
+        box.appendChild(el("div", "sub", "RoDTEP: scheme validity not confirmed. It is notified only for an LEO up to " + e.rodtepNotifiedTo +
+          ", so the " + inr(e.rodtep) + " it would come to is not counted. Drawback " + inr(e.drawbackPayable) + " on FOB " + inr(e.fob) + " is not affected."));
+      } else {
+        box.appendChild(el("div", "sub", "RoDTEP " + inr(e.rodtep) + " + drawback " + inr(e.drawbackPayable) + " on FOB " + inr(e.fob)));
+      }
       if (e.drawbackBelowMinimum) {
         box.appendChild(el("div", "sub", "Drawback of " + inr(e.drawback) + " is under the minimum-drawback threshold in Settings, so it is counted as not payable. Check current rules."));
       }
@@ -234,7 +245,8 @@
   function newBill() {
     editingBill = "";
     byId("bill-title").textContent = "Add a shipping bill";
-    ["b-number", "b-port", "b-date", "b-leo", "b-buyer", "b-claimed", "b-scrip", "b-credited", "b-dbk-on", "b-dbk-amt", "b-notes"].forEach(function (id) { setVal(id, ""); });
+    ["b-number", "b-port", "b-date", "b-leo", "b-buyer", "b-declared", "b-scroll", "b-scrip", "b-credited", "b-dbk-on", "b-dbk-amt", "b-notes"].forEach(function (id) { setVal(id, ""); });
+    oldClaimedOn("");
     clear(linesBody);
     addLine();
     runEstimate();
@@ -246,13 +258,23 @@
     byId("bill-title").textContent = "Edit shipping bill " + key;
     setVal("b-number", b.number); setVal("b-port", b.port); setVal("b-date", b.date); setVal("b-leo", b.leoDate);
     setVal("b-buyer", b.buyer); setVal("b-notes", b.notes);
-    setVal("b-claimed", b.rodtep.claimedOn); setVal("b-scrip", b.rodtep.scripNo); setVal("b-credited", blankZero(b.rodtep.credited));
+    setVal("b-declared", b.rodtep.declared); setVal("b-scroll", b.rodtep.scrollOn); oldClaimedOn(b.rodtep.claimedOn); setVal("b-scrip", b.rodtep.scripNo); setVal("b-credited", blankZero(b.rodtep.credited));
     setVal("b-dbk-on", b.drawback.receivedOn); setVal("b-dbk-amt", blankZero(b.drawback.amount));
     clear(linesBody);
     b.lines.forEach(addLine);
     runEstimate();
     show("bill");
   }
+  // A date saved by earlier versions as "RoDTEP claimed on": kept and saved
+  // back unchanged, shown so it is not hidden data, and used for nothing.
+  var claimedOn = "";
+  function oldClaimedOn(v) {
+    claimedOn = v || "";
+    var note = byId("b-claimed-note");
+    note.hidden = !claimedOn;
+    note.textContent = claimedOn ? "An earlier version of this tool recorded this RoDTEP as claimed on " + claimedOn + ". That date is kept as you entered it but no longer decides anything: record above whether RoDTEP was declared on the shipping bill." : "";
+  }
+  ["b-date", "b-leo"].forEach(function (id) { byId(id).addEventListener("change", estimateSoon); });
   byId("add-line").addEventListener("click", function () { addLine(); });
   byId("bill-new").addEventListener("click", newBill);
   byId("bill-form").addEventListener("submit", function (ev) {
@@ -261,7 +283,7 @@
     var bill = {
       number: v("b-number"), port: v("b-port"), date: v("b-date"), leoDate: v("b-leo"), buyer: v("b-buyer"), notes: v("b-notes"),
       lines: readLines(),
-      rodtep: { claimedOn: v("b-claimed"), scripNo: v("b-scrip"), credited: v("b-credited") || "0" },
+      rodtep: { declared: v("b-declared"), scrollOn: v("b-scroll"), claimedOn: claimedOn, scripNo: v("b-scrip"), credited: v("b-credited") || "0" },
       drawback: { receivedOn: v("b-dbk-on"), amount: v("b-dbk-amt") || "0" }
     };
     api("PUT", "api/bill" + q({ replace: editingBill }), bill).then(setState).then(function () {
@@ -367,8 +389,9 @@
   /* ---------- settings ---------- */
   function fillSettings(business, s) {
     setVal("st-business", business);
-    byId("st-window").value = s.claimWindowDays;
     byId("st-validity").value = s.scripValidityMonths;
+    byId("st-create").value = s.scripCreateMonths;
+    byId("st-notified").value = s.rodtepNotifiedTo;
     byId("st-tiers").value = s.tiers.join(", ");
     byId("st-minrate").value = s.drawbackMinRate;
     byId("st-minamt").value = s.drawbackMinAmount;
@@ -380,8 +403,9 @@
     var body = {
       business: byId("st-business").value.trim(),
       settings: {
-        claimWindowDays: parseInt(byId("st-window").value, 10) || 0,
         scripValidityMonths: parseInt(byId("st-validity").value, 10) || 0,
+        scripCreateMonths: parseInt(byId("st-create").value, 10) || 0,
+        rodtepNotifiedTo: byId("st-notified").value,
         tiers: byId("st-tiers").value.split(/[\s,]+/).filter(Boolean).map(function (t) { return parseInt(t, 10) || 0; }),
         drawbackMinRate: byId("st-minrate").value.trim() || "0",
         drawbackMinAmount: byId("st-minamt").value.trim() || "0",
@@ -390,6 +414,33 @@
     };
     api("PUT", "api/settings", body).then(setState).then(function () { flash("Settings saved", "ok"); }).catch(fail);
   });
+
+  /* ---------- a saved figure a later rule has overtaken ---------- */
+  // Nothing changes until the owner presses the button; then only that field
+  // is replaced, on the settings as saved.
+  function staleButton(field) {
+    var st = (state.stale || []).filter(function (x) { return x.field === field; })[0];
+    var b = button(st ? "Use " + st.current + " months, the current figure" : "Open Settings", function () {
+      if (!st) { show("settings"); return; }
+      var next = JSON.parse(JSON.stringify(state.settings));
+      next[field] = st.current;
+      api("PUT", "api/settings", { business: state.business, settings: next }).then(setState).then(function () {
+        flash("Saved: " + field + " is now " + st.current + ".", "ok");
+      }).catch(fail);
+    });
+    b.className = "btn primary";
+    return b;
+  }
+  function drawStale() {
+    var host = byId("stale");
+    clear(host);
+    (state.stale || []).forEach(function (st) {
+      var box = el("p", "note", st.message + " ");
+      box.appendChild(staleButton(st.field));
+      host.appendChild(box);
+    });
+    host.hidden = !(state.stale || []).length;
+  }
 
   newBill();
   load().catch(fail);

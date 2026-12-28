@@ -1,1 +1,3 @@
 :root{--tool:#0f766e}
+/* The brand, the hub link and the Theme button do not fit one 390px line: let the brand wrap. */
+@media (max-width:480px){.topbar .brand{white-space:normal;min-width:0;line-height:1.2}}

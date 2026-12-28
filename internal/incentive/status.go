@@ -5,43 +5,49 @@ import (
 	"sort"
 )
 
-// RoDTEP claim states.
+// RoDTEP states. RoDTEP is claimed in the shipping bill at export; there is
+// no later claim to file, and no window after the LEO in which it lapses.
 const (
-	ClaimNone      = "none"      // no RoDTEP on this shipment
-	ClaimNoLEO     = "no-leo"    // cannot place the window without the LEO date
-	ClaimOpen      = "unclaimed" // window still open
-	ClaimLapsed    = "lapsed"    // window closed with no claim
-	ClaimFiled     = "claimed"   // filed, scrip not yet generated
-	ClaimCredited  = "credited"  // scrip generated
-	DrawbackNone   = "none"
-	DrawbackBelow  = "below-minimum"
-	DrawbackWait   = "pending"
-	DrawbackPaid   = "received"
-	DrawbackShort  = "short"
-	ScripActive    = "active"
-	ScripExpiring  = "expiring"
-	ScripExpired   = "expired"
-	ScripExhausted = "exhausted"
+	ClaimNone        = "none"         // no RoDTEP on this shipment
+	ClaimUnconfirmed = "unconfirmed"  // LEO after the notified period: scheme validity not confirmed
+	ClaimUnrecorded  = "unrecorded"   // whether RODTEPY was declared is not recorded
+	ClaimNotDeclared = "not-declared" // not declared on the shipping bill: no RoDTEP accrues
+	ClaimAwaiting    = "awaiting"     // declared, customs scroll not yet generated
+	ClaimToCreate    = "to-create"    // scroll generated, e-scrip still to create
+	ClaimAutoScrip   = "auto-scrip"   // the year to create it has passed: ICEGATE creates it
+	ClaimCredited    = "credited"     // scrip generated
+	DrawbackNone     = "none"
+	DrawbackBelow    = "below-minimum"
+	DrawbackWait     = "pending"
+	DrawbackPaid     = "received"
+	DrawbackShort    = "short"
+	ScripActive      = "active"
+	ScripExpiring    = "expiring"
+	ScripExpired     = "expired"
+	ScripExhausted   = "exhausted"
 )
 
 // BillStatus is one shipping bill as of a date.
 type BillStatus struct {
-	Key               string       `json:"key"`
-	Number            string       `json:"number"`
-	Port              string       `json:"port"`
-	Date              Date         `json:"date"`
-	LEODate           Date         `json:"leoDate"`
-	Estimate          BillEstimate `json:"estimate"`
-	ClaimDeadline     Date         `json:"claimDeadline"`
-	DaysToDeadline    int          `json:"daysToDeadline"`
-	ClaimState        string       `json:"claimState"`
-	ClaimTier         int          `json:"claimTier"`
-	ScripNo           string       `json:"scripNo"`
-	Credited          Paise        `json:"credited"`
-	CreditVariance    Paise        `json:"creditVariance"`
-	DrawbackState     string       `json:"drawbackState"`
-	DrawbackReceived  Paise        `json:"drawbackReceived"`
-	DrawbackShortfall Paise        `json:"drawbackShortfall"`
+	Key      string       `json:"key"`
+	Number   string       `json:"number"`
+	Port     string       `json:"port"`
+	Date     Date         `json:"date"`
+	LEODate  Date         `json:"leoDate"`
+	Estimate BillEstimate `json:"estimate"`
+	ScrollOn Date         `json:"scrollOn"`
+	// ClaimDeadline is the last day to create the e-scrip: the scroll date
+	// plus ScripCreateMonths. Empty until there is a scroll.
+	ClaimDeadline     Date   `json:"claimDeadline"`
+	DaysToDeadline    int    `json:"daysToDeadline"`
+	ClaimState        string `json:"claimState"`
+	ClaimTier         int    `json:"claimTier"`
+	ScripNo           string `json:"scripNo"`
+	Credited          Paise  `json:"credited"`
+	CreditVariance    Paise  `json:"creditVariance"`
+	DrawbackState     string `json:"drawbackState"`
+	DrawbackReceived  Paise  `json:"drawbackReceived"`
+	DrawbackShortfall Paise  `json:"drawbackShortfall"`
 }
 
 // ScripStatus is one scrip as of a date.
@@ -76,10 +82,13 @@ type Alert struct {
 
 // Totals are the money the dashboard leads with.
 type Totals struct {
+	// RoDTEPEstimated is every RoDTEP estimate inside the notified period,
+	// declared or not recorded; RoDTEPUnconfirmed those with an LEO after it.
 	RoDTEPEstimated   Paise `json:"rodtepEstimated"`
-	RoDTEPUnclaimed   Paise `json:"rodtepUnclaimed"`
-	RoDTEPLapsed      Paise `json:"rodtepLapsed"`
+	RoDTEPUnrecorded  Paise `json:"rodtepUnrecorded"`
+	RoDTEPNotDeclared Paise `json:"rodtepNotDeclared"`
 	RoDTEPAwaiting    Paise `json:"rodtepAwaiting"`
+	RoDTEPUnconfirmed Paise `json:"rodtepUnconfirmed"`
 	DrawbackPayable   Paise `json:"drawbackPayable"`
 	DrawbackPending   Paise `json:"drawbackPending"`
 	DrawbackShortfall Paise `json:"drawbackShortfall"`
@@ -126,24 +135,30 @@ func (r *Register) BillStatusAt(b ShippingBill, asOf Date) BillStatus {
 		Estimate: est, ScripNo: b.RoDTEP.ScripNo, Credited: b.RoDTEP.Credited,
 		DrawbackReceived: b.Drawback.Amount,
 	}
-	if !b.LEODate.IsZero() {
-		st.ClaimDeadline = b.LEODate.AddDays(r.Settings.ClaimWindowDays)
+	st.ScrollOn = b.RoDTEP.ScrollOn
+	if !b.RoDTEP.ScrollOn.IsZero() {
+		st.ClaimDeadline = b.RoDTEP.ScrollOn.AddMonths(r.Settings.ScripCreateMonths)
 		st.DaysToDeadline = asOf.DaysUntil(st.ClaimDeadline)
 	}
+	c := b.RoDTEP
 	switch {
-	case est.RoDTEP == 0 && b.RoDTEP.ClaimedOn.IsZero():
-		st.ClaimState = ClaimNone
-	case b.RoDTEP.ScripNo != "":
+	case c.ScripNo != "":
 		st.ClaimState = ClaimCredited
-		st.CreditVariance = b.RoDTEP.Credited - est.RoDTEP
-	case !b.RoDTEP.ClaimedOn.IsZero():
-		st.ClaimState = ClaimFiled
-	case b.LEODate.IsZero():
-		st.ClaimState = ClaimNoLEO
+		st.CreditVariance = c.Credited - est.RoDTEP
+	case est.RoDTEP == 0 && c.Declared == "" && c.ScrollOn.IsZero():
+		st.ClaimState = ClaimNone
+	case r.Settings.RoDTEPUnconfirmed(b.Date, b.LEODate):
+		st.ClaimState = ClaimUnconfirmed
+	case c.Declared == DeclaredNo:
+		st.ClaimState = ClaimNotDeclared
+	case c.Declared == "" && c.ScrollOn.IsZero():
+		st.ClaimState = ClaimUnrecorded
+	case c.ScrollOn.IsZero():
+		st.ClaimState = ClaimAwaiting
 	case st.DaysToDeadline < 0:
-		st.ClaimState = ClaimLapsed
+		st.ClaimState = ClaimAutoScrip
 	default:
-		st.ClaimState = ClaimOpen
+		st.ClaimState = ClaimToCreate
 		st.ClaimTier = tier(st.DaysToDeadline, r.Settings.Tiers)
 	}
 	switch {
@@ -222,35 +237,56 @@ func (r *Register) DashboardAt(asOf Date) Dashboard {
 	for _, b := range r.Bills {
 		st := r.BillStatusAt(b, asOf)
 		d.Bills = append(d.Bills, st)
-		t.RoDTEPEstimated += st.Estimate.RoDTEP
-		t.DrawbackPayable += st.Estimate.DrawbackPayable
+		notified := r.Settings.RoDTEPNotifiedTo
 		switch st.ClaimState {
-		case ClaimOpen, ClaimNoLEO:
-			t.RoDTEPUnclaimed += st.Estimate.RoDTEP
-		case ClaimLapsed:
-			t.RoDTEPLapsed += st.Estimate.RoDTEP
-		case ClaimFiled:
+		case ClaimUnconfirmed:
+			t.RoDTEPUnconfirmed += st.Estimate.RoDTEP
+		case ClaimNotDeclared:
+			t.RoDTEPNotDeclared += st.Estimate.RoDTEP
+		case ClaimUnrecorded:
+			t.RoDTEPEstimated += st.Estimate.RoDTEP
+			t.RoDTEPUnrecorded += st.Estimate.RoDTEP
+		case ClaimAwaiting, ClaimToCreate, ClaimAutoScrip:
+			t.RoDTEPEstimated += st.Estimate.RoDTEP
 			t.RoDTEPAwaiting += st.Estimate.RoDTEP
+		case ClaimCredited:
+			t.RoDTEPEstimated += st.Estimate.RoDTEP
+		}
+		t.DrawbackPayable += st.Estimate.DrawbackPayable
+		if st.LEODate.IsZero() && st.ClaimState != ClaimNone && st.ClaimState != ClaimCredited && st.ClaimState != ClaimUnconfirmed {
+			d.Alerts = append(d.Alerts, Alert{
+				Level: "amber", Kind: "no-leo", Ref: st.Key, Amount: st.Estimate.RoDTEP,
+				Message: fmt.Sprintf("Shipping bill %s has no LEO date. The LEO date decides whether RoDTEP applies at all: it is notified only for an LEO up to %s. Add it from the shipping bill.", st.Key, notified),
+			})
 		}
 		switch st.ClaimState {
-		case ClaimOpen:
+		case ClaimUnconfirmed:
+			d.Alerts = append(d.Alerts, Alert{
+				Level: "amber", Kind: "unconfirmed", Ref: st.Key, Amount: st.Estimate.RoDTEP,
+				Message: fmt.Sprintf("Shipping bill %s: scheme validity not confirmed. RoDTEP is notified only for an LEO up to %s, and this one is later, so the estimate is not counted as money due. If DGFT notifies an extension, move the date in Settings.", st.Key, notified),
+			})
+		case ClaimNotDeclared:
+			d.Alerts = append(d.Alerts, Alert{
+				Level: "red", Kind: "not-declared", Ref: st.Key, Amount: st.Estimate.RoDTEP,
+				Message: fmt.Sprintf("RoDTEP of about %s was not declared on shipping bill %s, so none accrues on it. RoDTEP is claimed only in the shipping bill, item by item, at export: tell your broker to declare RODTEPY on every eligible item of the next one.", st.Estimate.RoDTEP, st.Key),
+			})
+		case ClaimUnrecorded:
+			d.Alerts = append(d.Alerts, Alert{
+				Level: "amber", Kind: "unrecorded", Ref: st.Key, Amount: st.Estimate.RoDTEP,
+				Message: fmt.Sprintf("Record whether RoDTEP (RODTEPY) was declared on shipping bill %s. It can only be claimed there, at export; if it was not declared, none accrues.", st.Key),
+			})
+		case ClaimToCreate:
 			if st.ClaimTier > 0 {
 				d.Alerts = append(d.Alerts, Alert{
-					Level: level(st.ClaimTier, tiers), Kind: "claim", Ref: st.Key, Due: st.ClaimDeadline,
+					Level: level(st.ClaimTier, tiers), Kind: "create-scrip", Ref: st.Key, Due: st.ClaimDeadline,
 					Days: st.DaysToDeadline, Amount: st.Estimate.RoDTEP,
-					Message: fmt.Sprintf("RoDTEP of about %s on shipping bill %s is not claimed; the claim window closes on %s, in %s.", st.Estimate.RoDTEP, st.Key, st.ClaimDeadline, days(st.DaysToDeadline)),
+					Message: fmt.Sprintf("RoDTEP of about %s on shipping bill %s is in the scroll but not yet in an e-scrip. Create the scrip on ICEGATE by %s, in %s; after that ICEGATE creates it for you, combined by customs station.", st.Estimate.RoDTEP, st.Key, st.ClaimDeadline, days(st.DaysToDeadline)),
 				})
 			}
-		case ClaimNoLEO:
+		case ClaimAutoScrip:
 			d.Alerts = append(d.Alerts, Alert{
-				Level: "amber", Kind: "claim", Ref: st.Key, Amount: st.Estimate.RoDTEP,
-				Message: fmt.Sprintf("Shipping bill %s has no LEO date, so its RoDTEP claim window cannot be tracked. Add the LEO date from the shipping bill.", st.Key),
-			})
-		case ClaimLapsed:
-			d.Alerts = append(d.Alerts, Alert{
-				Level: "red", Kind: "claim-lapsed", Ref: st.Key, Due: st.ClaimDeadline,
-				Days: st.DaysToDeadline, Amount: st.Estimate.RoDTEP,
-				Message: fmt.Sprintf("The RoDTEP claim window on shipping bill %s closed on %s, %s ago, with about %s unclaimed. Check whether a late claim is still allowed.", st.Key, st.ClaimDeadline, days(st.DaysToDeadline), st.Estimate.RoDTEP),
+				Level: "amber", Kind: "auto-scrip", Ref: st.Key, Due: st.ClaimDeadline, Days: st.DaysToDeadline, Amount: st.Estimate.RoDTEP,
+				Message: fmt.Sprintf("The year to create the e-scrip for shipping bill %s ended on %s. The credit is not lost: ICEGATE creates the scrip itself, combined by customs station. Find it in your electronic duty credit ledger and add it to the scrip ledger here.", st.Key, st.ClaimDeadline),
 			})
 		}
 
@@ -296,6 +332,10 @@ func (r *Register) DashboardAt(asOf Date) Dashboard {
 				})
 			}
 		}
+	}
+
+	for _, st := range r.Settings.Stale() {
+		d.Alerts = append(d.Alerts, Alert{Level: "red", Kind: "stale-setting", Ref: st.Field, Days: -1 << 30, Message: st.Message})
 	}
 
 	rank := map[string]int{"red": 0, "amber": 1}

@@ -120,7 +120,7 @@ func TestBillAndScripLifecycle(t *testing.T) {
 		t.Fatal(code)
 	}
 	totals := out["totals"].(map[string]any)
-	if totals["rodtepUnclaimed"] != "37440.00" || totals["drawbackPending"] != "12840.00" {
+	if totals["rodtepUnrecorded"] != "37440.00" || totals["drawbackPending"] != "12840.00" {
 		t.Fatalf("totals %v", totals)
 	}
 	if alerts := out["alerts"].([]any); len(alerts) != 2 {
@@ -140,7 +140,7 @@ func TestBillAndScripLifecycle(t *testing.T) {
 		t.Fatalf("over-debit %d %v", code, out)
 	}
 
-	code, out, _ = call(t, srv, "GET", "/api/dashboard?asOf=2027-04-20", "")
+	code, out, _ = call(t, srv, "GET", "/api/dashboard?asOf=2028-04-20", "")
 	totals = out["totals"].(map[string]any)
 	if totals["scripAtRisk"] != "17440.00" || totals["saleDiscount"] != "700.00" {
 		t.Fatalf("scrip totals %v", totals)
@@ -187,7 +187,7 @@ func TestBillAndScripLifecycle(t *testing.T) {
 
 func TestSettingsEndpoint(t *testing.T) {
 	srv, _ := newTestServer(t)
-	body := `{"business":"Shree Exports","settings":{"claimWindowDays":365,"scripValidityMonths":12,"tiers":[7,90],"drawbackMinRate":"1","drawbackMinAmount":"500","drawbackFollowUpDays":45}}`
+	body := `{"business":"Shree Exports","settings":{"scripValidityMonths":24,"scripCreateMonths":12,"rodtepNotifiedTo":"2026-12-31","tiers":[7,90],"drawbackMinRate":"1","drawbackMinAmount":"500","drawbackFollowUpDays":45}}`
 	code, out, raw := call(t, srv, "PUT", "/api/settings", body)
 	if code != 200 || out["business"] != "Shree Exports" {
 		t.Fatalf("%d %s", code, raw)
@@ -196,7 +196,7 @@ func TestSettingsEndpoint(t *testing.T) {
 	if tiers[0].(float64) != 90 {
 		t.Errorf("tiers %v", tiers)
 	}
-	bad := strings.Replace(body, `"claimWindowDays":365`, `"claimWindowDays":0`, 1)
+	bad := strings.Replace(body, `"scripCreateMonths":12`, `"scripCreateMonths":0`, 1)
 	if code, _, _ = call(t, srv, "PUT", "/api/settings", bad); code != 400 {
 		t.Errorf("bad settings %d", code)
 	}
@@ -229,4 +229,34 @@ func TestOpenStoreRejectsCorruptFile(t *testing.T) {
 	if _, err := OpenStore(path); err == nil {
 		t.Fatal("corrupt file accepted")
 	}
+}
+
+func TestADataFileFromAnEarlierVersionOpensUnchanged(t *testing.T) {
+	// Saved before 29 December 2026: a claim window setting, the old 12-month
+	// scrip default, and a bill with only "claimedOn". It must open, keep
+	// every value, and say which saved figure is out of date.
+	path := filepath.Join(t.TempDir(), "old.json")
+	old := `{"business":"","settings":{"claimWindowDays":365,"scripValidityMonths":12,"tiers":[60,30,7],"drawbackMinRate":"1","drawbackMinAmount":"500","drawbackFollowUpDays":30},
+	"shippingBills":[{"number":"1234567","port":"INNSA1","date":"2026-03-10","leoDate":"2026-03-12","buyer":"","notes":"",
+	"lines":[{"tariff":"62034200","description":"x","qty":"1200","unit":"PCS","fob":"840000","rodtepRate":"4.3","rodtepCapPerUnit":"30","drawbackRate":"1.5","drawbackCapPerUnit":"0"}],
+	"rodtep":{"claimedOn":"2026-04-01","scripNo":"","credited":"0"},"drawback":{"receivedOn":"","amount":"0"}}],"scrips":[]}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(v *incentive.Register) {
+		if v.Settings.ScripValidityMonths != 12 || v.Bills[0].RoDTEP.ClaimedOn != "2026-04-01" {
+			t.Errorf("saved values changed: %+v", v)
+		}
+		if len(v.Settings.Stale()) != 1 {
+			t.Error("the out-of-date scrip validity is not reported")
+		}
+		bs := v.BillStatusAt(v.Bills[0], "2027-06-01")
+		if bs.ClaimState != incentive.ClaimUnrecorded || bs.Estimate.RoDTEP.Decimal() != "36000.00" {
+			t.Errorf("old bill %+v", bs)
+		}
+	})
 }

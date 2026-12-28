@@ -29,7 +29,7 @@
   <section class="hero">
     <p class="eyebrow">Exporters · India</p>
     <h1>Every rupee of RoDTEP and drawback, claimed and used in time</h1>
-    <p class="lede">Estimate RoDTEP and duty drawback on each shipping bill, watch the RoDTEP claim window from the LEO date, and keep a ledger of your ICEGATE e-scrips so that no balance expires unused.</p>
+    <p class="lede">Estimate RoDTEP and duty drawback on each shipping bill, check that RoDTEP was declared on the shipping bill at export, track the year you have from the scroll to create the e-scrip, and keep a ledger of your ICEGATE e-scrips so that no balance expires unused.</p>
     <div class="who">
       <span class="pill">Merchant and manufacturer exporters on ICEGATE</span>
       <span class="pill reg">RoDTEP · Customs Act 1962 s. 75 · Drawback Rules 2017</span>
@@ -72,7 +72,7 @@
     <div tabindex="0" class="tablewrap">
       <table class="breakdown" id="bills-table">
         <thead><tr>
-          <th>Shipping bill</th><th>LEO</th><th class="num">FOB</th><th class="num">RoDTEP</th><th>Claim</th>
+          <th>Shipping bill</th><th>LEO</th><th class="num">FOB</th><th class="num">RoDTEP</th><th>RoDTEP status</th>
           <th class="num">Drawback</th><th>Drawback status</th><th></th>
         </tr></thead>
         <tbody></tbody>
@@ -88,7 +88,7 @@
         <div class="field"><label for="b-number">Shipping bill no.</label><input type="text" id="b-number" required></div>
         <div class="field"><label for="b-port">Port code</label><input type="text" id="b-port" placeholder="INNSA1" required></div>
         <div class="field"><label for="b-date">SB date</label><div class="inp"><input type="date" id="b-date" required></div></div>
-        <div class="field"><label for="b-leo">LEO date <span class="hint">starts the claim clock</span></label><div class="inp"><input type="date" id="b-leo"></div></div>
+        <div class="field"><label for="b-leo">LEO date <span class="hint">decides whether RoDTEP applies</span></label><div class="inp"><input type="date" id="b-leo"></div></div>
       </div>
       <div class="field"><label for="b-buyer">Buyer <span class="hint">optional</span></label><input type="text" id="b-buyer"></div>
 
@@ -107,11 +107,15 @@
       <div class="result-primary" id="estimate"></div>
 
       <h3 class="sub">What has happened since</h3>
-      <div class="row3">
-        <div class="field"><label for="b-claimed">RoDTEP claimed on</label><div class="inp"><input type="date" id="b-claimed"></div></div>
-        <div class="field"><label for="b-scrip">Scrip no. <span class="hint">once generated</span></label><input type="text" id="b-scrip"></div>
+      <p class="hint">RoDTEP is claimed only in the shipping bill, item by item, at export (RODTEPY with the declaration). If it was not declared there, none accrues. After the export manifest is filed, customs generates a scroll; you then have a year to create the e-scrip on ICEGATE, after which ICEGATE creates it for you.</p>
+      <div class="row4">
+        <div class="field"><label for="b-declared">RoDTEP declared on the shipping bill?</label>
+          <select id="b-declared"><option value="">Not recorded</option><option value="yes">Yes, RODTEPY declared</option><option value="no">No</option></select></div>
+        <div class="field"><label for="b-scroll">Scroll generated on</label><div class="inp"><input type="date" id="b-scroll"></div></div>
+        <div class="field"><label for="b-scrip">Scrip no. <span class="hint">once created</span></label><input type="text" id="b-scrip"></div>
         <div class="field"><label for="b-credited">Credited ₹</label><input type="text" id="b-credited" inputmode="decimal"></div>
       </div>
+      <p class="hint" id="b-claimed-note" hidden></p>
       <div class="row3">
         <div class="field"><label for="b-dbk-on">Drawback received on</label><div class="inp"><input type="date" id="b-dbk-on"></div></div>
         <div class="field"><label for="b-dbk-amt">Drawback received ₹</label><input type="text" id="b-dbk-amt" inputmode="decimal"></div>
@@ -179,8 +183,11 @@
     <form id="settings-form" novalidate>
       <div class="field"><label for="st-business">Business name <span class="hint">optional</span></label><input type="text" id="st-business"></div>
       <div class="row3">
-        <div class="field"><label for="st-window">RoDTEP claim window, days after LEO <span class="hint">check current rules</span></label><input type="number" id="st-window" min="1" max="3660"></div>
-        <div class="field"><label for="st-validity">Scrip validity, months after generation <span class="hint">check current rules</span></label><input type="number" id="st-validity" min="1" max="120"></div>
+        <div class="field"><label for="st-validity">Scrip validity, months after creation <span class="hint">24 since 15 Sep 2022, Notification 79/2022-Customs (N.T.) — check current rules</span></label><input type="number" id="st-validity" min="1" max="120"></div>
+        <div class="field"><label for="st-create">Time to create the scrip, months after the scroll <span class="hint">12 — check current rules</span></label><input type="number" id="st-create" min="1" max="120"></div>
+        <div class="field"><label for="st-notified">RoDTEP notified for LEO up to <span class="hint">31 Dec 2026, DGFT Notification 41/2026-27; move it when an extension is notified</span></label><div class="inp"><input type="date" id="st-notified"></div></div>
+      </div>
+      <div class="row3">
         <div class="field"><label for="st-tiers">Reminder tiers, days before <span class="hint">comma separated</span></label><input type="text" id="st-tiers"></div>
       </div>
       <div class="row3">
@@ -193,7 +200,9 @@
         <button type="button" class="btn ghost" id="settings-defaults">Restore defaults</button>
       </div>
     </form>
-    <p class="note">The defaults are starting points, not law. The claim window, the scrip's validity and the minimum-drawback threshold are set by the Foreign Trade Policy, its Handbook of Procedures, CBIC notifications and the Drawback Rules, and they change. Where ICEGATE shows a scrip's expiry date, type that date on the scrip; it then wins over the computed one.</p>
+    <div id="stale" hidden></div>
+    <p class="note">The defaults are starting points, not law. The scrip's validity, the year to create it, the RoDTEP end date and the minimum-drawback threshold are set by the Foreign Trade Policy, its Handbook of Procedures, CBIC notifications and the Drawback Rules, and they change. Where ICEGATE shows a scrip's expiry date, type that date on the scrip; it then wins over the computed one. A scrip created before 15 September 2022 is computed at the one year that applied then.</p>
+    <p class="note">Earlier versions of this tool had a "RoDTEP claim window, days after LEO" setting. There is no such window: RoDTEP is claimed in the shipping bill at export, so the setting is gone and no bill is shown as lapsed for it.</p>
   </section>
 
 </main>

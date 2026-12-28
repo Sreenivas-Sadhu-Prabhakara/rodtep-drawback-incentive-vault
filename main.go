@@ -1,6 +1,6 @@
 // Command rodtep-drawback-incentive-vault keeps an exporter's RoDTEP and duty
 // drawback money in one place: it estimates both on every shipping bill,
-// watches the RoDTEP claim window from the let export order date, and keeps a
+// tracks RoDTEP from the shipping-bill declaration to the e-scrip, and keeps a
 // ledger of RoDTEP e-scrips so that no balance is allowed to expire unused.
 //
 // It is one binary with no dependencies outside the Go standard library. It

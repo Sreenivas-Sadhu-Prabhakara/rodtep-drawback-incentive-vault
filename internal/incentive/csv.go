@@ -24,7 +24,7 @@ func (r *Register) WriteBillsCSV(w io.Writer, asOf Date) error {
 		"port", "shipping_bill", "sb_date", "leo_date", "line", "tariff_item", "description",
 		"qty", "unit", "fob_inr", "rodtep_rate_pct", "rodtep_cap_per_unit_inr", "rodtep_inr",
 		"drawback_rate_pct", "drawback_cap_per_unit_inr", "drawback_inr",
-		"claim_deadline", "claim_state", "scrip_no", "drawback_state",
+		"rodtep_declared", "scroll_on", "create_scrip_by", "rodtep_state", "scrip_no", "drawback_state",
 	})
 	for _, b := range r.Bills {
 		st := r.BillStatusAt(b, asOf)
@@ -35,7 +35,7 @@ func (r *Register) WriteBillsCSV(w io.Writer, asOf Date) error {
 				l.Tariff, cell(l.Description), l.Qty.String(), cell(l.Unit), l.FOB.Decimal(),
 				l.RoDTEPRate.String(), l.RoDTEPCap.Decimal(), e.RoDTEP.Decimal(),
 				l.DrawbackRate.String(), l.DrawbackCap.Decimal(), e.Drawback.Decimal(),
-				string(st.ClaimDeadline), st.ClaimState, cell(b.RoDTEP.ScripNo), st.DrawbackState,
+				b.RoDTEP.Declared, string(b.RoDTEP.ScrollOn), string(st.ClaimDeadline), st.ClaimState, cell(b.RoDTEP.ScripNo), st.DrawbackState,
 			})
 		}
 	}

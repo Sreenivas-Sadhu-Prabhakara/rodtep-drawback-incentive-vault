@@ -8,18 +8,54 @@ import (
 	"strings"
 )
 
+// The dated rules this tool applies. Each sits here once, with its source and
+// the day it took effect; README.md carries the same rows with the URLs.
+const (
+	// DefaultScripValidityMonths: a duty-credit e-scrip is valid for two
+	// years from the day it is created in the ICEGATE ledger, and the date
+	// does not change on transfer. Notification 79/2022-Customs (N.T.) of 15
+	// September 2022 put "two years" in place of "one year" in regulations
+	// 6(2) and 7(3) of the Customs (Electronic Duty Credit Ledger)
+	// Regulations, 2021.
+	DefaultScripValidityMonths = 24
+	// ScripTwoYearsFrom is that notification's date. A scrip created before
+	// it is computed at ScripValidityMonthsBefore, the one year the
+	// regulations said until then; a typed ICEGATE expiry wins over both.
+	ScripTwoYearsFrom         Date = "2022-09-15"
+	ScripValidityMonthsBefore      = 12
+	// OldDefaultScripValidityMonths is what this tool shipped until 29
+	// December 2026. A register that still holds it is told so (Stale).
+	OldDefaultScripValidityMonths = 12
+
+	// DefaultScripCreateMonths: RoDTEP is claimed in the shipping bill itself
+	// (RODTEPY, item by item, at the time of export). Customs then generates
+	// a scroll, and the exporter has one year from the scroll to create the
+	// e-scrip on ICEGATE; after that ICEGATE creates it, combined by customs
+	// station. Customs (Electronic Duty Credit Ledger) Regulations, 2021;
+	// Indian Trade Portal FAQ.
+	DefaultScripCreateMonths = 12
+
+	// DefaultRoDTEPNotifiedTo: RoDTEP (DGFT Notification 41/2026-27, Appendix
+	// 4R/4RE) is notified only for a Let Export Order dated up to 31 December
+	// 2026; CBIC Circular 55/2026-Customs (10 December 2026) makes the LEO
+	// date decide. No extension found by 29 December 2026. A later LEO shows
+	// "scheme validity not confirmed" instead of an amount, until the owner
+	// moves this date for a new notification.
+	DefaultRoDTEPNotifiedTo Date = "2026-12-31"
+)
+
 // Settings are the figures the owner can change. Every default is labelled
 // in the interface as indicative: check current rules.
 type Settings struct {
-	// ClaimWindowDays is how long after the let export order (LEO) date a
-	// RoDTEP claim can be filed before it lapses. Default 365 — check current
-	// rules in the Handbook of Procedures and DGFT notifications.
-	ClaimWindowDays int `json:"claimWindowDays"`
-	// ScripValidityMonths is how long a RoDTEP e-scrip stays usable after it
-	// is generated in the ICEGATE electronic duty credit ledger, when the
-	// owner has not typed the expiry ICEGATE shows. Default 12 — check
-	// current rules.
+	// ScripValidityMonths is how long a RoDTEP e-scrip created on or after
+	// ScripTwoYearsFrom stays usable, when the owner has not typed the expiry
+	// ICEGATE shows. Default DefaultScripValidityMonths.
 	ScripValidityMonths int `json:"scripValidityMonths"`
+	// ScripCreateMonths is how long after the scroll the exporter may create
+	// the e-scrip before ICEGATE creates it. Default DefaultScripCreateMonths.
+	ScripCreateMonths int `json:"scripCreateMonths"`
+	// RoDTEPNotifiedTo is the last LEO date RoDTEP is notified for.
+	RoDTEPNotifiedTo Date `json:"rodtepNotifiedTo"`
 	// Tiers are the reminder points in days before a deadline, largest first.
 	Tiers []int `json:"tiers"`
 	// DrawbackMinRate and DrawbackMinAmount describe the minimum-drawback
@@ -36,8 +72,9 @@ type Settings struct {
 // DefaultSettings are the starting figures.
 func DefaultSettings() Settings {
 	return Settings{
-		ClaimWindowDays:      365,
-		ScripValidityMonths:  12,
+		ScripValidityMonths:  DefaultScripValidityMonths,
+		ScripCreateMonths:    DefaultScripCreateMonths,
+		RoDTEPNotifiedTo:     DefaultRoDTEPNotifiedTo,
 		Tiers:                []int{60, 30, 7},
 		DrawbackMinRate:      1000,  // 1%
 		DrawbackMinAmount:    50000, // ₹500
@@ -47,8 +84,11 @@ func DefaultSettings() Settings {
 
 // Validate checks the settings and sorts the tiers largest first.
 func (s *Settings) Validate() error {
-	if s.ClaimWindowDays < 1 || s.ClaimWindowDays > 3660 {
-		return errors.New("the claim window must be between 1 and 3660 days")
+	if s.ScripCreateMonths < 1 || s.ScripCreateMonths > 120 {
+		return errors.New("the time to create a scrip must be between 1 and 120 months")
+	}
+	if s.RoDTEPNotifiedTo.IsZero() || !s.RoDTEPNotifiedTo.Valid() {
+		return errors.New("give the last LEO date RoDTEP is notified for, as YYYY-MM-DD")
 	}
 	if s.ScripValidityMonths < 1 || s.ScripValidityMonths > 120 {
 		return errors.New("scrip validity must be between 1 and 120 months")
@@ -88,13 +128,27 @@ type Line struct {
 	DrawbackCap  Paise  `json:"drawbackCapPerUnit"`
 }
 
-// RoDTEPClaim is what happened to the RoDTEP claim on a shipping bill. Empty
-// ClaimedOn means not yet claimed; a ScripNo means the credit has arrived.
+// RoDTEPClaim is what happened to RoDTEP on a shipping bill. Declared says
+// whether RoDTEP (RODTEPY) was claimed in the shipping bill at export: "yes",
+// "no", or "" when not recorded. ScrollOn is the day customs generated the
+// scroll; a ScripNo means the e-scrip exists.
+//
+// ClaimedOn is kept only for registers saved by earlier versions, which asked
+// for a "RoDTEP claimed on" date as if a claim were filed after export. It is
+// read, shown and saved back unchanged, and decides nothing.
 type RoDTEPClaim struct {
+	Declared  string `json:"declared"`
+	ScrollOn  Date   `json:"scrollOn"`
 	ClaimedOn Date   `json:"claimedOn"`
 	ScripNo   string `json:"scripNo"`
 	Credited  Paise  `json:"credited"`
 }
+
+// Declared values.
+const (
+	DeclaredYes = "yes"
+	DeclaredNo  = "no"
+)
 
 // DrawbackReceipt is the drawback credited to the bank account, if any.
 type DrawbackReceipt struct {
@@ -163,8 +217,11 @@ func New() *Register {
 func (r *Register) Normalise() {
 	d := DefaultSettings()
 	s := &r.Settings
-	if s.ClaimWindowDays == 0 {
-		s.ClaimWindowDays = d.ClaimWindowDays
+	if s.ScripCreateMonths == 0 {
+		s.ScripCreateMonths = d.ScripCreateMonths
+	}
+	if s.RoDTEPNotifiedTo.IsZero() {
+		s.RoDTEPNotifiedTo = d.RoDTEPNotifiedTo
 	}
 	if s.ScripValidityMonths == 0 {
 		s.ScripValidityMonths = d.ScripValidityMonths
@@ -268,8 +325,18 @@ func (b *ShippingBill) Validate() error {
 	if err = validDate(c.ClaimedOn, "RoDTEP claim date", false); err != nil {
 		return err
 	}
-	if c.ScripNo = strings.TrimSpace(c.ScripNo); c.ScripNo != "" && c.ClaimedOn.IsZero() {
-		return errors.New("a scrip number needs the date the RoDTEP claim was filed")
+	if c.Declared != "" && c.Declared != DeclaredYes && c.Declared != DeclaredNo {
+		return errors.New(`whether RoDTEP was declared on the shipping bill must be "yes", "no" or blank`)
+	}
+	if err = validDate(c.ScrollOn, "scroll date", false); err != nil {
+		return err
+	}
+	if !c.ScrollOn.IsZero() && c.ScrollOn.Before(b.Date) {
+		return errors.New("the scroll cannot be dated before the shipping bill")
+	}
+	c.ScripNo = strings.TrimSpace(c.ScripNo)
+	if c.Declared == DeclaredNo && (c.ScripNo != "" || !c.ScrollOn.IsZero()) {
+		return errors.New("a scroll or scrip comes only from RoDTEP declared on the shipping bill: set declared to yes")
 	}
 	if c.Credited < 0 || b.Drawback.Amount < 0 {
 		return errors.New("amounts cannot be negative")
@@ -283,13 +350,48 @@ func (b *ShippingBill) Validate() error {
 	return nil
 }
 
-// ScripExpiry is the date the owner typed from ICEGATE, or else generation
-// plus the validity period in the settings.
+// ScripExpiry is the date the owner typed from ICEGATE, or else creation plus
+// the validity that applied on the day the scrip was created.
 func (r *Register) ScripExpiry(s Scrip) Date {
 	if !s.ExpiresOn.IsZero() {
 		return s.ExpiresOn
 	}
+	if s.GeneratedOn.Before(ScripTwoYearsFrom) {
+		return s.GeneratedOn.AddMonths(ScripValidityMonthsBefore)
+	}
 	return s.GeneratedOn.AddMonths(r.Settings.ScripValidityMonths)
+}
+
+// RoDTEPUnconfirmed says whether RoDTEP is outside the notified period for a
+// bill: the LEO date decides, and with none recorded the shipping bill date is
+// a floor for it, since an LEO is never before the bill.
+func (s Settings) RoDTEPUnconfirmed(sbDate, leo Date) bool {
+	d := leo
+	if d.IsZero() {
+		d = sbDate
+	}
+	return !d.IsZero() && s.RoDTEPNotifiedTo.Before(d)
+}
+
+// StaleSetting is a saved figure that a later rule has overtaken.
+type StaleSetting struct {
+	Field   string `json:"field"`
+	Saved   int    `json:"saved"`
+	Current int    `json:"current"`
+	Message string `json:"message"`
+}
+
+// Stale lists the saved settings still holding a default that was wrong.
+// Nothing is changed: the owner takes the current figure with one action.
+func (s Settings) Stale() []StaleSetting {
+	out := []StaleSetting{}
+	if s.ScripValidityMonths == OldDefaultScripValidityMonths {
+		out = append(out, StaleSetting{
+			Field: "scripValidityMonths", Saved: s.ScripValidityMonths, Current: DefaultScripValidityMonths,
+			Message: "Your saved scrip validity is 12 months, the default of earlier versions of this tool. Since 15 September 2022 (Notification 79/2022-Customs (N.T.)) an e-scrip is valid for two years from the day it is created, so every scrip without a typed ICEGATE expiry is shown expiring a year early, and debits in its second year are refused.",
+		})
+	}
+	return out
 }
 
 // debited is the face value already taken off a scrip.

@@ -1,5 +1,6 @@
 // Package incentive is the pure logic of the vault: estimating RoDTEP and duty
-// drawback on a shipping bill, tracking the RoDTEP claim window, and keeping a
+// drawback on a shipping bill, tracking RoDTEP from the shipping-bill declaration
+// through the scroll to the e-scrip, and keeping a
 // ledger of RoDTEP e-scrips so that no balance is allowed to expire unused.
 //
 // Every amount of money is held as an integer number of paise and every rate
